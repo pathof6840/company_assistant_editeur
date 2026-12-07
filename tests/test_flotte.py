@@ -51,6 +51,7 @@ async def env(monkeypatch):
     async with open_context(settings) as ctx:
         for t in ("rapports", "resultats", "demandes", "cles"):
             await ctx.conn.execute(f"TRUNCATE editeur.{t}")
+        await ctx.conn.execute("DELETE FROM ca.resources WHERE kind = %s", (flotte.KIND,))
 
         class E:
             pass
@@ -129,6 +130,25 @@ async def test_resultats_des_ordres(env):
         r = await c.post("/api/flotte/v1/resultats",
                          json=sign(EnvoiResultats(server=SERVEUR, sent_at=now, results=[res]), cle).model_dump())
     assert r.status_code == 200 and r.json() == {"recus": 1}
+
+
+async def test_etat_mis_a_jour_a_chaque_rapport(env):
+    """L'état affiché au portail suit les rapports (et la veille), pas seulement l'enregistrement de la fiche."""
+    from psycopg.types.json import Jsonb
+
+    cle = Ed25519PrivateKey.generate()
+    await env.conn.execute("INSERT INTO editeur.cles (serveur, cle_publique, inscrit_par) VALUES (%s, %s, 't')",
+                           (SERVEUR, publique(cle)))
+    await env.conn.execute(
+        "INSERT INTO ca.resources (kind, name, definition, owner, status) VALUES (%s, %s, %s, 'user:t', %s)",
+        (flotte.KIND, SERVEUR, Jsonb({"name": SERVEUR, "client": "X"}),
+         Jsonb({"state": "error", "detail": "Aucun rapport reçu depuis l'inscription"})))
+    async with env.http() as c:
+        assert (await c.post("/api/flotte/v1/rapports", json=envoi(cle))).status_code == 200
+    statut = (await (await env.conn.execute("SELECT status FROM ca.resources WHERE kind = %s AND name = %s",
+                                            (flotte.KIND, SERVEUR))).fetchone())["status"]
+    assert statut["state"] == "ok"
+    assert await flotte.rafraichir(env.conn) == 1
 
 
 def test_etat_d_un_serveur():

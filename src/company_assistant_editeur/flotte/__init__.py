@@ -14,12 +14,15 @@ La réponse au rapport porte les ordres en attente (étape 3) : vide pour l'inst
 Métadonnées seulement : le contrat du cœur borne ce qu'un serveur peut envoyer ; rien d'autre n'est accepté.
 """
 
+import asyncio
 import json
 import logging
 import os
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from company_assistant.core.config import Settings, get_settings
@@ -115,6 +118,7 @@ async def recevoir_rapport(request: Request, settings: Settings = Depends(get_se
         )
         await ctx.conn.execute("DELETE FROM editeur.rapports WHERE serveur = %s AND recu_le < now() - %s",
                                (envoi.server, CONSERVATION))
+        await rafraichir(ctx.conn, envoi.server)
     return ReponseConsole().model_dump()   # étape 3 : ordres en attente pour ce serveur
 
 
@@ -234,13 +238,47 @@ def etat(rapport: dict | None, recu_le: datetime | None, nouvelle_cle: bool, mai
 
 
 async def _apply(ctx: Context, serveur: Serveur, secret_fields: list[str]) -> dict:
-    ligne = await (await ctx.conn.execute(
-        "SELECT rapport, recu_le FROM editeur.rapports WHERE serveur = %s ORDER BY recu_le DESC LIMIT 1",
-        (serveur.name,),
+    return await _etat_du_serveur(ctx.conn, serveur.name)
+
+
+async def _etat_du_serveur(conn, serveur: str) -> dict:
+    ligne = await (await conn.execute(
+        "SELECT rapport, recu_le FROM editeur.rapports WHERE serveur = %s ORDER BY recu_le DESC LIMIT 1", (serveur,),
     )).fetchone()
-    demande = (await _demandes(ctx)).get(serveur.name)
+    demande = await (await conn.execute("SELECT 1 FROM editeur.demandes WHERE serveur = %s", (serveur,))).fetchone()
     return etat(ligne["rapport"] if ligne else None, ligne["recu_le"] if ligne else None, demande is not None,
                 datetime.now(UTC))
+
+
+async def rafraichir(conn, serveur: str | None = None) -> int:
+    """Recalcule l'état affiché des serveurs inscrits (tous, ou un seul) : à chaque rapport, et régulièrement pour
+    voir un serveur qui se tait. Écrit seulement la colonne d'état de la ressource, jamais sa définition."""
+    noms = [r["name"] for r in await (await conn.execute(
+        "SELECT name FROM ca.resources WHERE kind = %s AND (%s::text IS NULL OR name = %s)", (KIND, serveur, serveur),
+    )).fetchall()]
+    for nom in noms:
+        await conn.execute("UPDATE ca.resources SET status = %s WHERE kind = %s AND name = %s",
+                           (Jsonb(await _etat_du_serveur(conn, nom)), KIND, nom))
+    return len(noms)
+
+
+@asynccontextmanager
+async def _veille(settings: Settings):
+    """Toutes les 5 minutes : états recalculés (un serveur muet passe en erreur après RAPPORT_ABSENT)."""
+    async def boucle():
+        while True:
+            await asyncio.sleep(300)
+            try:
+                async with open_context(settings) as ctx:
+                    await rafraichir(ctx.conn)
+            except Exception:  # noqa: BLE001 — la veille ne doit jamais arrêter l'application
+                log.exception("Flotte : états non recalculés")
+
+    tache = asyncio.create_task(boucle())
+    try:
+        yield
+    finally:
+        tache.cancel()
 
 
 serveurs = Resource(
@@ -258,4 +296,4 @@ serveurs = Resource(
     saved=_saved,
 )
 
-plugin = Plugin(name="flotte", router=router, resources=[serveurs])
+plugin = Plugin(name="flotte", router=router, resources=[serveurs], lifespan=_veille)
