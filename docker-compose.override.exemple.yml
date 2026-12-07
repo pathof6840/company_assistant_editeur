@@ -1,0 +1,11 @@
+# À copier en docker-compose.override.yml dans le dossier du CŒUR, sur ca-manager seulement (ignoré par Git là-bas).
+# Le module est monté dans le paquet Python de l'app ; le cœur l'ajoute à ses plugins (CA_PLUGINS_EXTRA).
+services:
+  app:
+    volumes:
+      - /opt/docker/company_assistant_editeur/src/company_assistant_editeur:/usr/local/lib/python3.12/site-packages/company_assistant_editeur:ro
+    environment:
+      CA_PLUGINS_EXTRA: '["company_assistant_editeur.flotte"]'
+      # Adresse fixe du conteneur Ziti qui héberge le service « console » sur le réseau de l'éditeur ; vide : réception
+      # fermée (404), la page Flotte reste lisible.
+      FLOTTE_TUNNEL_IP: ${FLOTTE_TUNNEL_IP:-}
