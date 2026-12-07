@@ -246,8 +246,9 @@ async def _apply(ctx: Context, serveur: Serveur, secret_fields: list[str]) -> di
 serveurs = Resource(
     kind=KIND,
     label="Serveur client",
-    plural="Flotte",
+    plural="Serveurs clients",
     icon="server",
+    menu="Flotte",
     description="Serveurs company_assistant des clients : santé, sauvegarde, abonnement, d'après leurs rapports signés.",
     model=Serveur,
     check=_check,
