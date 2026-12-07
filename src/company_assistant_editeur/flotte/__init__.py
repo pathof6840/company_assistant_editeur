@@ -10,7 +10,8 @@
 - **Serveurs** : ressource du portail « Serveur client » (le portail du cœur en fait la page, la fiche et l'état,
   sans code d'interface livré aux clients) ; état calculé à partir du dernier rapport.
 
-La réponse au rapport porte les ordres en attente (étape 3) : vide pour l'instant.
+Étape 3 (ordres, `ordres.py`) : la réponse au rapport porte les ordres en attente pour ce serveur (signés par la clé
+d'exploitation pour sauvegarde et redémarrage ; par la clé hors ligne de l'éditeur pour le reste, étape 2).
 Métadonnées seulement : le contrat du cœur borne ce qu'un serveur peut envoyer ; rien d'autre n'est accepté.
 """
 
@@ -31,6 +32,7 @@ from company_assistant.core.erreurs import ErreurApi
 from company_assistant.core.plugins import Plugin
 from company_assistant.core.resources import Context, Resource
 from company_assistant.gestion.contrat import Enveloppe, Envoi, EnvoiResultats, ReponseConsole, verify
+from company_assistant_editeur.flotte import ordres as file_ordres
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -119,7 +121,9 @@ async def recevoir_rapport(request: Request, settings: Settings = Depends(get_se
         await ctx.conn.execute("DELETE FROM editeur.rapports WHERE serveur = %s AND recu_le < now() - %s",
                                (envoi.server, CONSERVATION))
         await rafraichir(ctx.conn, envoi.server)
-    return ReponseConsole().model_dump()   # étape 3 : ordres en attente pour ce serveur
+        en_attente = await file_ordres.remettre(ctx.conn, envoi.server)
+        await file_ordres.rafraichir(ctx.conn, envoi.server)
+    return ReponseConsole.model_validate({"ordres": en_attente}).model_dump()
 
 
 @router.post("/v1/resultats")
@@ -140,6 +144,7 @@ async def recevoir_resultats(request: Request, settings: Settings = Depends(get_
                 " ON CONFLICT (serveur, ordre) DO UPDATE SET resultat = EXCLUDED.resultat, recu_le = now()",
                 (envoi.server, r.id, json.dumps(r.model_dump(mode="json"))),
             )
+        await file_ordres.rafraichir(ctx.conn, envoi.server)
     return {"recus": len(envoi.results)}
 
 
@@ -271,6 +276,7 @@ async def _veille(settings: Settings):
             try:
                 async with open_context(settings) as ctx:
                     await rafraichir(ctx.conn)
+                    await file_ordres.rafraichir(ctx.conn)
             except Exception:  # noqa: BLE001 — la veille ne doit jamais arrêter l'application
                 log.exception("Flotte : états non recalculés")
 
@@ -296,4 +302,4 @@ serveurs = Resource(
     saved=_saved,
 )
 
-plugin = Plugin(name="flotte", router=router, resources=[serveurs], lifespan=_veille)
+plugin = Plugin(name="flotte", router=router, resources=[serveurs, file_ordres.ordres], lifespan=_veille)

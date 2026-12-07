@@ -16,5 +16,8 @@ Documentation et commentaires en français ; mêmes règles que le cœur (CLAUDE
 1. `cp docker-compose.override.exemple.yml ../company_assistant/docker-compose.override.yml`
 2. `./scripts/migrer.sh` (schéma `editeur`)
 3. Dans `../company_assistant` : `docker compose up -d --no-deps app`
+4. Clé d'exploitation (ordres de sauvegarde et de redémarrage, signés par la Flotte) : `./scripts/openbao-flotte.sh`
+   (clé de récupération OpenBao demandée) ; sa clé publique va dans `OPERATIONS_PUBLIC_KEYS` du contrat du cœur
+   (`gestion/contrat.py`), livrée aux serveurs par une mise à jour. Les autres ordres restent signés hors ligne.
 
 Tests : `./scripts/tests.sh` (lanceur du cœur, base jetable, SQL de `sql/` appliqué).

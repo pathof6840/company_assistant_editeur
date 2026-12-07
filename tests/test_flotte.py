@@ -49,7 +49,7 @@ async def env(monkeypatch):
     settings = Settings(database_url=DB, plugins=["health", "company_assistant_editeur.flotte"], run_agents=False)
     app = create_app(settings, with_mcp=False)
     async with open_context(settings) as ctx:
-        for t in ("rapports", "resultats", "demandes", "cles"):
+        for t in ("rapports", "resultats", "demandes", "cles", "ordres"):
             await ctx.conn.execute(f"TRUNCATE editeur.{t}")
         await ctx.conn.execute("DELETE FROM ca.resources WHERE kind = %s", (flotte.KIND,))
 
