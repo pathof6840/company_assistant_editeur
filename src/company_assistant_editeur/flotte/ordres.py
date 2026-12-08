@@ -117,10 +117,11 @@ def etat_ordre(ligne: dict | None, resultat: dict | None, maintenant: datetime) 
     if maintenant > ligne["expire_le"]:
         return {"state": "error", "detail": "Expiré sans résultat" + (
             f" (relevé le {_quand(ligne['remis_le'])})" if ligne["remis_le"] else " (jamais relevé par le serveur)")}
+    # Attente du serveur, rien à faire : libellé propre (le libellé par défaut, « À compléter », appelle une action)
     if not ligne["remis_le"]:
-        return {"state": "waiting", "detail": f"En file jusqu'au {_quand(ligne['expire_le'])} : pas encore relevé"}
+        return {"state": "waiting", "label": "En file", "detail": f"En file jusqu'au {_quand(ligne['expire_le'])} : pas encore relevé"}
     attente = " ; un redémarrage attend une fenêtre de maintenance du client" if ligne["type"] == "redemarrer" else ""
-    return {"state": "waiting", "detail": f"Relevé le {_quand(ligne['remis_le'])}, résultat attendu{attente}"}
+    return {"state": "waiting", "label": "En cours", "detail": f"Relevé le {_quand(ligne['remis_le'])}, résultat attendu{attente}"}
 
 
 async def _etat(conn, repere: str) -> dict:

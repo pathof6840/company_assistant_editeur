@@ -118,7 +118,9 @@ def test_etat_d_un_ordre():
     now = datetime.now(UTC)
     base = {"annule_le": None, "remis_le": None, "expire_le": now + timedelta(hours=1), "type": "redemarrer"}
     assert ordres.etat_ordre(base, None, now)["state"] == "waiting"
-    assert "fenêtre" in ordres.etat_ordre(base | {"remis_le": now}, None, now)["detail"]
+    assert ordres.etat_ordre(base, None, now)["label"] == "En file"     # pas « À compléter » : rien à faire
+    releve = ordres.etat_ordre(base | {"remis_le": now}, None, now)
+    assert "fenêtre" in releve["detail"] and releve["label"] == "En cours"
     assert ordres.etat_ordre(base | {"expire_le": now - timedelta(minutes=1)}, None, now)["state"] == "error"
     refuse = ordres.etat_ordre(base, {"status": "refuse", "detail": "Ordre refusé : signature"}, now)
     assert refuse == {"state": "error", "detail": "Refusé par le serveur : Ordre refusé : signature"}
