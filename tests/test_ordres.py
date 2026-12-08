@@ -47,13 +47,19 @@ async def _creer(env, **kw) -> ordres.Ordre:
     return o
 
 
+def test_pas_de_champ_service():
+    # « service » est réservé par le portail au service de rattachement (droits, audit) : un ordre de sauvegarde
+    # (service vide) échouait en 500 à l'audit (08/12/2026)
+    assert "service" not in ordres.Ordre.model_fields
+
+
 def test_formulaire():
     with pytest.raises(ValidationError):
         ordres.Ordre(name="r1-x", serveur=SERVEUR, action="redemarrer")               # service manquant
     with pytest.raises(ValidationError):
-        ordres.Ordre(name="s1-x", serveur=SERVEUR, action="sauvegarde", service="app")
+        ordres.Ordre(name="s1-x", serveur=SERVEUR, action="sauvegarde", a_redemarrer="app")
     with pytest.raises(ValidationError):
-        ordres.Ordre(name="r2-x", serveur=SERVEUR, action="redemarrer", service="postgres")   # hors liste
+        ordres.Ordre(name="r2-x", serveur=SERVEUR, action="redemarrer", a_redemarrer="postgres")   # hors liste
     with pytest.raises(ValidationError):
         ordres.Ordre(name="m-x", serveur=SERVEUR, action="mise_a_jour")               # hors ligne seulement
 
@@ -94,7 +100,7 @@ async def test_cle_du_coffre_absente_du_contrat(flotte_env):
 
 async def test_retire_de_la_file(flotte_env):
     env = flotte_env
-    o = await _creer(env, name="redemarrage-bifrost", action="redemarrer", service="bifrost")
+    o = await _creer(env, name="redemarrage-bifrost", action="redemarrer", a_redemarrer="bifrost")
     await ordres._remove(env.ctx, o)
     async with env.http() as c:
         assert (await c.post("/api/flotte/v1/rapports", json=envoi(env.cle))).json() == {"ordres": []}

@@ -43,7 +43,7 @@ class Ordre(BaseModel):
     action: Literal["sauvegarde", "redemarrer"] = Field(
         title="Action", description="Signées par la Flotte : sauvegarde et redémarrage seulement ; abonnement, paquet "
         "et mise à jour sont signés hors ligne par l'éditeur")
-    service: Literal[SERVICES] | None = Field(  # type: ignore[valid-type]
+    a_redemarrer: Literal[SERVICES] | None = Field(  # type: ignore[valid-type]
         default=None, title="Service à redémarrer",
         description="Pour un redémarrage seulement ; il attend une fenêtre de maintenance du client")
     validite_heures: int = Field(default=72, ge=1, le=720, title="Validité (heures)",
@@ -51,7 +51,7 @@ class Ordre(BaseModel):
 
     @model_validator(mode="after")
     def _service(self) -> "Ordre":
-        if (self.action == "redemarrer") != (self.service is not None):
+        if (self.action == "redemarrer") != (self.a_redemarrer is not None):
             raise ValueError("Un service à redémarrer, et seulement pour un redémarrage")
         return self
 
@@ -68,7 +68,7 @@ async def signer(coffre, payload: dict) -> Enveloppe:
 
 async def preparer(coffre, ordre: Ordre, maintenant: datetime) -> tuple[str, Enveloppe]:
     """Identifiant et enveloppe d'un ordre, revérifiée comme le fera le serveur (clés de SON contrat)."""
-    action = {"type": ordre.action} | ({"service": ordre.service} if ordre.service else {})
+    action = {"type": ordre.action} | ({"service": ordre.a_redemarrer} if ordre.a_redemarrer else {})
     oid = f"{ordre.name}-{secrets.token_hex(4)}"
     payload = contrat.Ordre(id=oid, server=ordre.serveur, issued_at=maintenant,
                             expires_at=maintenant + timedelta(hours=ordre.validite_heures),
@@ -203,5 +203,5 @@ ordres = Resource(
     remove=_remove,
     schema=_schema,
     saved=_saved,
-    fixed_fields=("serveur", "action", "service", "validite_heures"),
+    fixed_fields=("serveur", "action", "a_redemarrer", "validite_heures"),
 )
