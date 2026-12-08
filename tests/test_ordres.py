@@ -87,7 +87,7 @@ async def test_ordre_signe_remis_puis_resultat(flotte_env):
         assert (await c.post("/api/flotte/v1/resultats", json=corps)).status_code == 200
         r = await c.post("/api/flotte/v1/rapports", json=envoi(env.cle))
         assert r.json() == {"ordres": []}
-    assert await ordres._apply(env.ctx, o, []) == {"state": "ok", "detail": "Fait : Sauvegarde demandée"}
+    assert await ordres._apply(env.ctx, o, []) == {"state": "ok", "label": "Fait", "detail": "Fait : Sauvegarde demandée"}
 
 
 async def test_cle_du_coffre_absente_du_contrat(flotte_env):
@@ -123,4 +123,6 @@ def test_etat_d_un_ordre():
     assert "fenêtre" in releve["detail"] and releve["label"] == "En cours"
     assert ordres.etat_ordre(base | {"expire_le": now - timedelta(minutes=1)}, None, now)["state"] == "error"
     refuse = ordres.etat_ordre(base, {"status": "refuse", "detail": "Ordre refusé : signature"}, now)
-    assert refuse == {"state": "error", "detail": "Refusé par le serveur : Ordre refusé : signature"}
+    assert refuse == {"state": "error", "label": "Refusé", "detail": "Refusé par le serveur : Ordre refusé : signature"}
+    # Jamais « Opérationnel » pour un ordre exécuté : chaque état a son libellé
+    assert ordres.etat_ordre(base, {"status": "ok", "detail": "Sauvegarde demandée"}, now)["label"] == "Fait"

@@ -101,23 +101,25 @@ def _quand(d: datetime) -> str:
 
 
 def etat_ordre(ligne: dict | None, resultat: dict | None, maintenant: datetime) -> dict:
-    """État affiché d'un ordre (fonction pure, testée)."""
+    """État affiché d'un ordre (fonction pure, testée). Chaque état porte son libellé : ceux du portail par défaut
+    (« Opérationnel », « À compléter »…) décrivent une configuration, pas une opération ponctuelle."""
     if ligne is None:
-        return {"state": "error", "detail": "Ordre absent de la file"}
+        return {"state": "error", "label": "Absent", "detail": "Ordre absent de la file"}
     if resultat:
         detail = resultat.get("detail") or ""
         statut = resultat.get("status")
         if statut == "ok":
-            return {"state": "ok", "detail": f"Fait : {detail}"}
+            return {"state": "ok", "label": "Fait", "detail": f"Fait : {detail}"}
         libelle = {"refuse": "Refusé par le serveur", "echec": "En échec", "expire": "Expiré avant exécution"}
-        return {"state": "error", "detail": f"{libelle.get(statut, statut)} : {detail}".rstrip(" :")}
+        court = {"refuse": "Refusé", "echec": "En échec", "expire": "Expiré"}
+        return {"state": "error", "label": court.get(statut, "Erreur"),
+                "detail": f"{libelle.get(statut, statut)} : {detail}".rstrip(" :")}
     if ligne["annule_le"]:
-        return {"state": "disabled", "detail": "Retiré de la file" + (
+        return {"state": "disabled", "label": "Retiré", "detail": "Retiré de la file" + (
             f" (déjà relevé le {_quand(ligne['remis_le'])} : il peut s'exécuter)" if ligne["remis_le"] else "")}
     if maintenant > ligne["expire_le"]:
-        return {"state": "error", "detail": "Expiré sans résultat" + (
+        return {"state": "error", "label": "Expiré", "detail": "Expiré sans résultat" + (
             f" (relevé le {_quand(ligne['remis_le'])})" if ligne["remis_le"] else " (jamais relevé par le serveur)")}
-    # Attente du serveur, rien à faire : libellé propre (le libellé par défaut, « À compléter », appelle une action)
     if not ligne["remis_le"]:
         return {"state": "waiting", "label": "En file", "detail": f"En file jusqu'au {_quand(ligne['expire_le'])} : pas encore relevé"}
     attente = " ; un redémarrage attend une fenêtre de maintenance du client" if ligne["type"] == "redemarrer" else ""
