@@ -17,10 +17,12 @@ services:
   ziti-flotte:
     restart: unless-stopped
     image: openziti/ziti-tunnel:${ZITI_VERSION:-2.0.8}
-    entrypoint: ["ziti"]
+    entrypoint: ["/garde.sh"]
+    environment: {ZITI_CIBLES: "app:8000"}
     command: tunnel host --identity /id/flotte.json --cli-agent=false --svcPollRate 15
     volumes:
       - ./secrets/ziti-flotte:/id:ro
+      - ./infra/ziti/tunnel-garde.sh:/garde.sh:ro
     user: "10001:10001"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
