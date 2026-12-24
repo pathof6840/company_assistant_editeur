@@ -11,7 +11,8 @@ services:
       CA_PLUGINS_EXTRA: '["company_assistant_editeur.flotte"]'
       FLOTTE_TUNNEL_IP: 172.30.250.2
     networks:
-      flotte: {}
+      # Adresse fixe : ne jamais prendre, au reboot, celle de ziti-flotte
+      flotte: {ipv4_address: 172.30.250.3}
 
   ziti-flotte:
     restart: unless-stopped
