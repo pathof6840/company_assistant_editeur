@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
     image: openziti/ziti-tunnel:${ZITI_VERSION:-2.0.8}
     entrypoint: ["/garde.sh"]
-    environment: {ZITI_CIBLES: "app:8000"}
+    environment: {ZITI_CIBLES: "app:8000", ZITI_ATTENTE_MAX: "240"} # au reboot, app démarre en ~3 min
     command: tunnel host --identity /id/flotte.json --cli-agent=false --svcPollRate 15
     volumes:
       - ./secrets/ziti-flotte:/id:ro
