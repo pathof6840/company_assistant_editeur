@@ -3,6 +3,8 @@
 name: depot-sauvegarde
 services:
   s3:
+    # Étiquettes sans effet sur le lieu des données : jamais de région américaine affichée (défaut du logiciel) ; signature toujours vérifiée
+    environment: {VGW_REGION: secope01, VGW_ALLOW_ANY_REGION: "true"}
     image: versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 # v1.12.0
     restart: unless-stopped
     user: "10020:10020"

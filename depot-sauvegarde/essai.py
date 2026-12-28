@@ -16,7 +16,7 @@ echecs = 0
 
 
 def c(cle, secret):
-    return boto3.client("s3", endpoint_url=os.environ["S3_URL"], region_name="us-east-1", aws_access_key_id=cle,
+    return boto3.client("s3", endpoint_url=os.environ["S3_URL"], region_name="secope01", aws_access_key_id=cle,
                         aws_secret_access_key=secret, config=Config(s3={"addressing_style": "path"}))
 
 

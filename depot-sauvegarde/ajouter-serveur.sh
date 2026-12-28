@@ -15,7 +15,7 @@ import json, os, sys
 import boto3
 from botocore.config import Config
 n = sys.argv[1]
-s3 = boto3.client("s3", endpoint_url=os.environ["S3_URL"], region_name="us-east-1", aws_access_key_id=os.environ["ROOT_ACCESS_KEY"],
+s3 = boto3.client("s3", endpoint_url=os.environ["S3_URL"], region_name="secope01", aws_access_key_id=os.environ["ROOT_ACCESS_KEY"],
                   aws_secret_access_key=os.environ["ROOT_SECRET_KEY"], config=Config(s3={"addressing_style": "path"}))
 s3.create_bucket(Bucket=n, ObjectLockEnabledForBucket=True)
 s3.put_object_lock_configuration(Bucket=n, ObjectLockConfiguration={"ObjectLockEnabled": "Enabled", "Rule": {
