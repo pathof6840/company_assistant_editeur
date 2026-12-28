@@ -1,2 +1,6 @@
 __pycache__/
 *.egg-info/
+depot-sauvegarde/secrets/
+depot-sauvegarde/iam/
+depot-sauvegarde/donnees/
+depot-sauvegarde/etat/

@@ -1,0 +1,48 @@
+# Dépôt de sauvegarde immuable des serveurs de l'éditeur (README.md). S3 versitygw (Apache 2.0), verrouillage COMPLIANCE.
+# Aucun port sur Internet : 127.0.0.1 pour l'hôte, tunnel Ziti pour les autres serveurs (profil « ziti »).
+name: depot-sauvegarde
+services:
+  s3:
+    image: versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 # v1.12.0
+    restart: unless-stopped
+    user: "10020:10020"
+    env_file: [./secrets/racine.env]
+    # Port d'administration (comptes) séparé et jamais publié : seul le port S3 sort du conteneur
+    command: ["--port", ":8333", "--admin-port", "127.0.0.1:7071", "--iam-dir", "/iam", "posix", "--versioning-dir", "/donnees/versions", "/donnees/objets"]
+    volumes: ["./donnees:/donnees", "./iam:/iam"]
+    ports: ["127.0.0.1:${DEPOT_PORT:-8333}:8333"]
+    networks: [depot]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    logging: {driver: json-file, options: {max-size: 20m, max-file: "5"}}
+  gardien:
+    build: ./gardien
+    restart: unless-stopped
+    user: "10020:10020"
+    env_file: [./secrets/racine.env]
+    environment: {S3_URL: "http://s3:8333", VERROU_JOURS: "35", GARANTIE_JOURS: "30"}
+    volumes: ["./etat:/etat", "./donnees:/donnees:ro"]
+    networks: [depot]
+    depends_on: [s3]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 256m
+  ziti:
+    image: openziti/ziti-tunnel:2.0.8
+    profiles: [ziti]
+    restart: unless-stopped
+    entrypoint: ["ziti"]
+    command: ["tunnel", "host", "--identity", "/id/depot.json", "--cli-agent=false", "--svcPollRate", "15"]
+    volumes: ["./secrets/ziti:/id:ro"]
+    user: "10001:10001"
+    networks: [depot]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 128m
+networks:
+  depot: {}
