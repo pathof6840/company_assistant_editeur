@@ -10,9 +10,11 @@ debut=$(date -u +%FT%TZ); etape=depart; E=exports; rm -rf "$E"; mkdir -p "$E"
 instantane_ziti=/tmp/sauvegarde-ctrl.db
 menage() { docker exec ziti-controller1 rm -f "$instantane_ziti" 2>/dev/null || true; docker exec bunkerweb-aio rm -f /tmp/sauvegarde-bw.sqlite3 2>/dev/null || true; rm -rf "$E"; }
 etat() { [[ -n $blanc ]] && return; local ok=$1 fin; fin=$(date -u +%FT%TZ)
+  # Jamais recréé à chaque passage : l'agent de supervision le relirait en entier. 5 Mo (plus d'un an) : un ancien fichier gardé.
+  [[ $(stat -c %s historique.jsonl 2>/dev/null || echo 0) -le ${HISTORIQUE_MAX:-5000000} ]] || mv historique.jsonl historique.jsonl.1
   jq -cn --arg d "$debut" --arg f "$fin" --argjson ok "$ok" --arg e "$etape" --argjson a "${ajoute:-0}" \
     '{debut:$d,fin:$f,reussi:$ok,etape_en_echec:(if $ok then null else $e end),octets_ajoutes:$a}' | tee -a historique.jsonl > etat.json.tmp
-  mv etat.json.tmp etat.json; tail -n 3000 historique.jsonl > h.tmp && mv h.tmp historique.jsonl; }
+  mv etat.json.tmp etat.json; }
 trap 'etat false; menage; echo "ÉCHEC à l’étape $etape" >&2' ERR
 
 etape=authentik
