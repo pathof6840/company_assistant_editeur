@@ -17,10 +17,12 @@ trap 'etat false; menage; echo "ÉCHEC à l’étape $etape" >&2' ERR
 
 etape=authentik
 docker exec authentik-db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -Z0' > "$E/authentik.dump"
-docker exec -i authentik-db pg_restore -l < "$E/authentik.dump" | grep -q 'TABLE DATA public authentik_core_user '
+docker exec -i authentik-db pg_restore -l < "$E/authentik.dump" > "$E/authentik.liste"   # fichier : « grep -q » couperait le tube
+grep -q 'TABLE DATA public authentik_core_user ' "$E/authentik.liste"
 
 etape=ziti    # copie cohérente faite par le contrôleur lui-même, pendant qu'il tourne
-docker exec ziti-controller1 ziti agent controller snapshot-db "$instantane_ziti" >/dev/null
+copie_ziti() { docker exec ziti-controller1 ziti agent controller snapshot-db "$instantane_ziti" >/dev/null 2>&1; }
+copie_ziti || { sleep 62; copie_ziti; }   # le contrôleur refuse plus d'une copie par minute
 docker cp -q ziti-controller1:"$instantane_ziti" "$E/ziti-ctrl.db"; [[ $(stat -c %s "$E/ziti-ctrl.db") -gt 100000 ]]
 
 etape=bunkerweb
@@ -31,7 +33,7 @@ assert d.execute('pragma integrity_check').fetchone()[0]=='ok'"
 docker cp -q bunkerweb-aio:/tmp/sauvegarde-bw.sqlite3 "$E/bunkerweb.sqlite3"
 
 etape=liste
-docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.ImageID}}' > "$E/conteneurs.txt"; dpkg-query -W > "$E/paquets.txt"
+docker inspect -f '{{.Name}} {{.Config.Image}} {{.Image}}' $(docker ps -aq) > "$E/conteneurs.txt"; dpkg-query -W > "$E/paquets.txt"
 V=company_brain
 M=(-v "$PWD/$E:/s/exports:ro" -v "${V}_ziti-controller1:/s/ziti-controller:ro" -v "${V}_ziti-router1:/s/ziti-routeur:ro" -v "${V}_bw-storage:/s/bunkerweb:ro"
    -v "${V}_authentik_media:/s/authentik-media:ro" -v /opt/docker/company_brain:/s/compose:ro -v /etc/haproxy:/s/haproxy:ro
