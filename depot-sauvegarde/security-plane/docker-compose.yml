@@ -1,0 +1,17 @@
+# Security plane → dépôt immuable. Tunnel propre à la sauvegarde : une seule identité, un seul service, aucun port publié.
+name: sauvegarde
+services:
+  depot:
+    image: openziti/ziti-tunnel:2.0.8
+    restart: unless-stopped
+    entrypoint: ["ziti"]
+    command: ["tunnel", "proxy", "depot-sauvergarde.s3:8333", "--identity", "/id/ziti.json", "--cli-agent=false", "--svcPollRate", "15"]
+    volumes: ["./secrets/ziti:/id:ro"]
+    user: "10001:10001"
+    networks: [sauvegarde]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 128m
+networks:
+  sauvegarde: {name: sauvegarde}
