@@ -47,6 +47,16 @@ assert gardien.jours_avant_plein(5020, {"a": j}) == (502, 10.0)
 assert gardien.jours_avant_plein(10**9, {"a": j}) == (502, None)  # au-delà du verrou : pas de date
 assert gardien.jours_avant_plein(10, {"a": {"2026-12-28": j["2026-12-28"]}}) == (None, None)
 
+# Effacement massif : 20 jours de ménage normal de restic (100 par jour, 1000 gardés) n'alertent pas ; tout effacer d'un coup, si
+menage = {f"data/{i}": [v(M - timedelta(days=i, hours=1), 100, False)] for i in range(20)}
+marques = {k: [v(x[0]["LastModified"])] for k, x in menage.items()}
+garde = {"data/g": [v(M, 1000)], "snapshots/1": [v(M, 1)]}
+liste, bloque, courant, efface, _ = gardien.alertes(menage | garde, marques, M)
+assert (liste, bloque, courant, efface) == ([], False, 1001, 2000), (liste, bloque, courant, efface)
+gros = {"data/gros": [v(le(28, 9), 5000, False)]}
+for age, attendu in ((1, ["effacement_massif"]), (23, ["effacement_massif"]), (25, [])):
+    assert gardien.alertes(garde | gros, {"data/gros": [v(M - timedelta(hours=age))]}, M)[0] == attendu, age
+
 with tempfile.TemporaryDirectory() as d:
     gardien.ETAT = Path(d)
     etat = {"le": M.isoformat(), "reussi": False, "alertes": [], "serveurs": {

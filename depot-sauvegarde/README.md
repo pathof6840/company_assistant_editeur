@@ -39,4 +39,6 @@ Au-delà de 5 Mo, l'ancien fichier devient `releve.jsonl.1`.
 - `octets_par_jour` : moyenne des 7 derniers jours entiers, premier jour de chaque serveur exclu ; `null` tant qu'aucun jour ne compte.
 - `jours_avant_plein` : `null` si non calculable **ou** supérieur à 35 jours (les anciens objets commencent alors à libérer de la place).
 - `alertes` : `disque`, `effacement_massif`, `aucun_instantane`, `objets_recrits`, `sauvegarde_muette` (3 h), `gardien_en_echec`.
+- `effacement_massif` : plus d'octets effacés en 24 h que d'octets gardés. Reste affichée, purge arrêtée, jusqu'à `etat/reprendre-<serveur>` (pris en compte à
+  l'entretien suivant, 6 h au plus) ; créé moins de 24 h après l'effacement, il peut laisser l'alerte se relever.
 - Un paquet repris d'un jour sur l'autre ne compte que le jour de son arrivée.

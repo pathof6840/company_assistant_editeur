@@ -4,7 +4,7 @@ relevé (3 et 4) toutes les heures.
 1. Prolonge le verrou des objets COURANTS : un paquet restic ancien peut encore servir à la sauvegarde d'aujourd'hui.
    Garantie : un objet effacé reste récupérable GARANTIE_JOURS au moins.
 2. Purge les versions effacées dont le verrou a expiré (le serveur S3 refuse les autres).
-3. Signale : effacement massif, plus aucun instantané, sauvegarde muette, disque. Pour les deux premiers, la purge du bucket
+3. Signale : effacement massif (sur 24 h, puis gardé jusqu'à la reprise par une personne), plus aucun instantané, sauvegarde muette, disque. Pour les deux premiers, la purge du bucket
    s'arrête jusqu'à ce qu'une personne crée /etat/reprendre-<bucket>.
 4. Publie /etat/releve.jsonl (README, « Relevé ») : dates, tailles et nombres seulement, pour le menu « Sauvegardes ».
 Ne lit jamais le contenu : les clés de déchiffrement ne sont pas ici. État sans contenu : /etat/etat.json.
@@ -25,6 +25,7 @@ from botocore.exceptions import ClientError
 ETAT = Path("/etat")
 VERROU = timedelta(days=int(os.environ.get("VERROU_JOURS", "35")))
 GARANTIE = timedelta(days=int(os.environ.get("GARANTIE_JOURS", "30")))
+MASSIF = timedelta(hours=24)  # plus long, les effacements normaux de restic finiraient par dépasser le contenu gardé
 MUETTE = timedelta(hours=float(os.environ.get("MUETTE_HEURES", "3")))
 DISQUE = float(os.environ.get("DISQUE_POURCENT", "80"))
 ENTRETIEN_TOUS_LES = 6  # passages horaires
@@ -63,12 +64,14 @@ def alertes(versions, marqueurs, maintenant):
     courant = sum(v["Size"] for vs in utiles.values() for v in vs if v["IsLatest"])
     recents = {k for k, ms in marqueurs.items() for m in ms if m["IsLatest"] and maintenant - m["LastModified"] < GARANTIE}
     efface = sum(max(v["Size"] for v in vs) for k, vs in utiles.items() if k in recents)
+    du_jour = {k for k, ms in marqueurs.items() for m in ms if m["IsLatest"] and maintenant - m["LastModified"] < MASSIF}
+    efface_jour = sum(max(v["Size"] for v in vs) for k, vs in utiles.items() if k in du_jour)
     # Un objet récrit par-dessus : restic ne le fait jamais, c'est une altération
     recrits = [k for k, vs in utiles.items() if len(vs) > 1 and any(v["IsLatest"] for v in vs)]
     photos = {k: vs for k, vs in utiles.items() if "/snapshots/" in f"/{k}"}
     actuelles = [v for vs in photos.values() for v in vs if v["IsLatest"]]
     liste, bloque = [], False
-    if efface > courant and efface > 0:
+    if efface_jour > courant:
         liste.append("effacement_massif"); bloque = True
     if photos and not actuelles:
         liste.append("aucun_instantane"); bloque = True
@@ -161,7 +164,12 @@ def passer(s3, bucket, maintenant, entretien=True, releves=None):
     if releves is not None:
         releves[bucket] = releve(versions, marqueurs, maintenant)
     liste, bloque, courant, efface, derniere = alertes(versions, marqueurs, maintenant)
-    reprise = ETAT / f"reprendre-{bucket}"
+    reprise, massif = ETAT / f"reprendre-{bucket}", ETAT / f"massif-{bucket}"
+    # Passé 24 h, l'alerte ne s'éteint pas seule : elle attend une personne
+    if "effacement_massif" in liste:
+        massif.touch()
+    elif massif.exists():
+        liste.append("effacement_massif"); bloque = True
     purge = not bloque or reprise.exists()
     prolonges = purges = 0
     for cle, vs in versions.items() if entretien else ():
@@ -185,6 +193,7 @@ def passer(s3, bucket, maintenant, entretien=True, releves=None):
                 s3.delete_object(Bucket=bucket, Key=cle, VersionId=m["VersionId"])
     if entretien and reprise.exists():
         reprise.unlink()
+        massif.unlink(missing_ok=True)
     return {"alertes": liste, "purge_bloquee": not purge, "octets_courants": courant, "octets_effaces_recuperables": efface,
             "dernier_instantane": derniere and derniere.isoformat(), "verrous_prolonges": prolonges, "versions_purgees": purges}
 

@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Sauvegarde du security plane vers le dépôt immuable (toutes les 15 min). Rien n'est arrêté ni redémarré.
-#   ./sauvegarde.sh            exporter et envoyer
+# Sauvegarde du security plane vers le dépôt immuable (un envoi par heure). Rien n'est arrêté ni redémarré.
+# Cron le lance toutes les 15 min : il ne fait rien si la dernière réussite a moins de 55 min, donc un échec est réessayé 15 min plus tard.
+#   ./sauvegarde.sh            exporter et envoyer, si l'heure est venue
+#   ./sauvegarde.sh --maintenant  sans attendre l'heure
 #   ./sauvegarde.sh --a-blanc  exporter, vérifier et lister, sans rien envoyer
 set -Eeuo pipefail
 cd "$(dirname "$0")"; umask 077
 exec 9>verrou; flock -n 9 || { echo "Un passage est déjà en cours."; exit 0; }
 blanc=; [[ ${1:-} == --a-blanc ]] && blanc=1
+if [[ -z ${1:-} ]]; then   # état absent, illisible, en échec ou daté du futur : on envoie
+  age=$(jq -r 'select(.reussi==true) | (now - (.debut|fromdateiso8601)) | floor' etat.json 2>/dev/null || true)
+  if [[ $age =~ ^[0-9]+$ ]] && (( age < ${INTERVALLE_MIN:-55} * 60 )); then echo "Dernière réussite il y a $((age / 60)) min : rien à faire."; exit 0; fi
+fi
 debut=$(date -u +%FT%TZ); etape=depart; E=exports; rm -rf "$E"; mkdir -p "$E"
 instantane_ziti=/tmp/sauvegarde-ctrl.db
 menage() { docker exec ziti-controller1 rm -f "$instantane_ziti" 2>/dev/null || true; docker exec bunkerweb-aio rm -f /tmp/sauvegarde-bw.sqlite3 2>/dev/null || true; rm -rf "$E"; }

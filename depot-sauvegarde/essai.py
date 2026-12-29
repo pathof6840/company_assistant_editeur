@@ -88,6 +88,8 @@ for o in a.list_objects_v2(Bucket=A)["Contents"]:
 ok("attaque : tout semble effacé", a.list_objects_v2(Bucket=A)["KeyCount"] == 0)
 e = gardien.passer(r, A, datetime.now(UTC))
 ok("attaque signalée, purge arrêtée", {"effacement_massif", "aucun_instantane"} <= set(e["alertes"]) and e["purge_bloquee"])
+e = gardien.passer(r, A, datetime.now(UTC) + timedelta(hours=30))
+ok("30 h plus tard, toujours signalée", "effacement_massif" in e["alertes"] and e["purge_bloquee"])
 vs, ms = gardien.lire(r, A)
 ok("même la version au verrou expiré est gardée", "d/data/attaque" in vs)
 for k, m in ms.items():
@@ -99,7 +101,7 @@ ok("objet récrit : signalé", "objets_recrits" in gardien.passer(r, A, datetime
 r.delete_object(Bucket=A, Key="d/data/attaque")
 Path(f"/etat/reprendre-{A}").touch()
 e = gardien.passer(r, A, datetime.now(UTC))
-ok("reprise par une personne, une seule fois", not e["purge_bloquee"] and not Path(f"/etat/reprendre-{A}").exists())
+ok("reprise par une personne, une seule fois", not e["purge_bloquee"] and not Path(f"/etat/reprendre-{A}").exists() and not Path(f"/etat/massif-{A}").exists())
 ok("passage complet et état écrit", gardien.passage() and Path("/etat/etat.json").exists())
 print("ÉCHECS :", echecs)
 sys.exit(1 if echecs else 0)
